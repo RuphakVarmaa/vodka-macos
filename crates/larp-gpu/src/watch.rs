@@ -4302,6 +4302,17 @@ mod watch_tests {
         out.fill(STALE);
         assert!(writes_marked_into(start, end, true, None, &mut out).expect("view") > now);
         assert_eq!(out, first);
+
+        // Check the clean journal before writing. Wine keeps a recently
+        // written block open for a while, so another guard query after the
+        // write can legitimately advance that page's epoch.
+        LIGHT_REFRESH_HERE.set(Some(false));
+        out.fill(STALE);
+        assert!(writes_guarded_marked_into(start, end, None, &mut out).is_some());
+        assert_eq!(out, first);
+        assert_eq!(writes_guarded_marked(start, end, None).expect("view").1, first);
+        LIGHT_REFRESH_HERE.set(Some(true));
+
         // Fewer pages than the use before.
         assert!(writes_marked_into(start + PAGE, start + 2 * PAGE, true, None, &mut out).is_some());
         assert_eq!(pages(&out), [page + 1]);
@@ -4312,15 +4323,6 @@ mod watch_tests {
         out.fill(STALE);
         let later = writes_marked_into(start, end, true, None, &mut out).expect("view");
         assert_eq!(out, [(page, now), (page + 1, later), (page + 2, now)]);
-
-        // Light refresh off: the guards are asked and none was opened.
-        LIGHT_REFRESH_HERE.set(Some(false));
-        let before = out.clone();
-        out.fill(STALE);
-        assert!(writes_guarded_marked_into(start, end, None, &mut out).is_some());
-        assert_eq!(out, before);
-        assert_eq!(writes_guarded_marked(start, end, None).expect("view").1, before);
-        LIGHT_REFRESH_HERE.set(Some(true));
 
         // Nothing asked, and nothing that can say: empty, not the last use's.
         out.push(STALE);
